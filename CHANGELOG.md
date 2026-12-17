@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.5.0](https://github.com/EurekaDevSecOps/radarctl/compare/v2.4.2...v2.5.0) (2026-12-17)
+
+
+### Improvements
+
+* **PE-1175:** Report repository default branch ([#113](https://github.com/EurekaDevSecOps/radarctl/issues/113)) ([c756415](https://github.com/EurekaDevSecOps/radarctl/commit/c756415d5858c2bd1376825a8e555c0109d1c4b9))
+
+
+### Fixes
+
+* **telemetry:** Extend scan results upload timeout ([#110](https://github.com/EurekaDevSecOps/radarctl/issues/110)) ([f0a89a9](https://github.com/EurekaDevSecOps/radarctl/commit/f0a89a96ed72740c7de8a18e941e177360c3b44d))
+
 ## [2.4.2](https://github.com/EurekaDevSecOps/radarctl/compare/v2.4.1...v2.4.2) (2026-09-03)
 
 
