@@ -51,6 +51,11 @@
     "husky": "^9.1.7",
     "standard": "*"
   },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "got": "11.8.6",
+    "package-json": "7.0.0"
+  },
   "config": {
     "commitizen": {
       "path": "cz-git",
