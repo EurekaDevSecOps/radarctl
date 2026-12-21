@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.5.0](https://github.com/EurekaDevSecOps/radarctl/compare/v2.4.2...v2.5.0) (2026-12-21)
+
+
+### Improvements
+
+* **PE-1175:** Report repository default branch ([#113](https://github.com/EurekaDevSecOps/radarctl/issues/113)) ([c756415](https://github.com/EurekaDevSecOps/radarctl/commit/c756415d5858c2bd1376825a8e555c0109d1c4b9))
+
+
+### Fixes
+
+* **scans:** Allow scans without a detected default branch ([#115](https://github.com/EurekaDevSecOps/radarctl/issues/115)) ([214a088](https://github.com/EurekaDevSecOps/radarctl/commit/214a088feda82756996d4abf604682ad6df698d3))
+* **telemetry:** Extend scan results upload timeout ([#110](https://github.com/EurekaDevSecOps/radarctl/issues/110)) ([f0a89a9](https://github.com/EurekaDevSecOps/radarctl/commit/f0a89a96ed72740c7de8a18e941e177360c3b44d))
+
+
+### Code Refactoring
+
+* **PE-1070:** Emit radar exitCode to scanCompleted telemetry call ([#96](https://github.com/EurekaDevSecOps/radarctl/issues/96)) ([a85dd47](https://github.com/EurekaDevSecOps/radarctl/commit/a85dd470e751066ca14ae3999a5b6cc5d71ef50e))
+
 ## [2.4.2](https://github.com/EurekaDevSecOps/radarctl/compare/v2.4.1...v2.4.2) (2026-09-03)
 
 
