@@ -252,6 +252,34 @@ function parseGitInfoFromUrl(originUrl) {
   return parseFallbackGitInfoFromUrl(originUrl)
 }
 
+function defaultBranch(folder) {
+  try {
+    const remoteHead = execSync(
+      'git symbolic-ref --quiet --short refs/remotes/origin/HEAD',
+      { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'] }
+    ).toString().trim()
+
+    if (remoteHead.startsWith('origin/')) {
+      return remoteHead.slice('origin/'.length)
+    }
+  } catch (error) {
+    // A single-branch clone may not have a local origin/HEAD reference.
+  }
+
+  try {
+    const remoteHead = execSync('git ls-remote --symref origin HEAD', {
+      cwd: folder,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 10000
+    }).toString()
+    const match = remoteHead.match(/^ref:\s+refs\/heads\/(.+)\s+HEAD$/m)
+
+    return match?.[1] ?? null
+  } catch (error) {
+    return null
+  }
+}
+
 function metadata(folder) {
   try {
     // Determine if we're scanning a valid git repo.
@@ -269,6 +297,9 @@ function metadata(folder) {
     }
 
     const ownerPath = info.user.split('/')
+
+    // Get the repository's remote default branch independently from the checked-out branch.
+    const repositoryDefaultBranch = defaultBranch(folder)
 
     // Get the branch name.
     const branch = execSync('git rev-parse --abbrev-ref HEAD', { cwd: folder }).toString().trim()
@@ -337,6 +368,7 @@ git rev-list --abbrev=4 --abbrev-commit --all | \
         owner: ownerPath[0],
         path: ownerPath.slice(1).join('/'),
         name: info.project,
+        defaultBranch: repositoryDefaultBranch,
         abbrevs,
         contributors
       },
@@ -417,6 +449,7 @@ function isValidEmail(email) {
 }
 
 module.exports = {
+  defaultBranch,
   metadata,
   root
 }
