@@ -387,7 +387,6 @@ git rev-list --abbrev=4 --abbrev-commit --all | \
     if (!metadata.repo.source.domain) throw new Error('unable to determine repository domain')
     if (!metadata.repo.owner) throw new Error('unknown repo owner')
     if (!metadata.repo.name) throw new Error('unknown repo name')
-    if (!metadata.repo.defaultBranch) throw new Error('default branch not present')
     if (!metadata.repo.abbrevs) throw new Error('unable to determine number of significant digits for commit IDs')
     if (!metadata.repo.contributors) throw new Error('no repository contributors present')
     if (!metadata.commit.id) throw new Error('commit ID not present')
