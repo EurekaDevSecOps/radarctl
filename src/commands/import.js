@@ -116,6 +116,7 @@ module.exports = {
         owner: importRepoOwner,
         path: importRepoPath,
         name: importRepoName,
+        defaultBranch: '',
         abbrevs: 0,
         contributors: []
       },
