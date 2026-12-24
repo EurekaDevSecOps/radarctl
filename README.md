@@ -160,6 +160,12 @@ If no target is specified, the current working directory is scanned.
 | --------- | ------------------------------------------------------- |
 | `TARGET`  | (Optional) Path to scan. Defaults to current directory. |
 
+#### Branches in CI/CD Pipelines
+
+CI systems usually check out a commit instead of a branch. Radar CLI then takes the branch from the variables of the CI system, if they are about the commit that is checked out. GitHub Actions, GitLab CI, Bitbucket Pipelines, Azure Pipelines, and Jenkins are supported. For pull requests, this is the source branch.
+
+The branch is reported as unknown for tags, for pull requests from forks, and if the job checks out another commit. Eureka still records the findings of such scans, but doesn't mark any vulnerabilities as fixed. Checking out the branch itself (e.g. `git checkout my-branch`) always works.
+
 #### Category and Scanner Selection
 
 * `--categories` lets you run all scanners in one or more categories.

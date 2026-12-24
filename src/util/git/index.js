@@ -1,6 +1,6 @@
 const { execSync } = require('node:child_process')
 const hostedGitInfo = require('hosted-git-info')
-const { isGitlabCi } = require('../ci')
+const { getCiBranch, isGitlabCi } = require('../ci')
 
 
 function isAzureDevOpsUrl(originUrl) {
@@ -280,6 +280,24 @@ function defaultBranch(folder) {
   }
 }
 
+// Returns the checked-out branch, or an empty string if it's unknown. Never returns "HEAD".
+function currentBranch(folder, commit) {
+  try {
+    return execSync('git symbolic-ref --quiet HEAD', { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString().trim().replace(/^refs\/heads\//, '')
+  } catch (error) {
+    // A commit is checked out, not a branch.
+  }
+
+  // Read the parents from the commit itself, because Git hides them in shallow clones.
+  const parents = execSync('git cat-file -p HEAD', { cwd: folder, maxBuffer: 64 * 1024 * 1024 })
+    .toString().split('\n\n')[0].split('\n')
+    .filter(line => line.startsWith('parent '))
+    .map(line => line.slice('parent '.length))
+
+  return getCiBranch({ commit, parents }) ?? ''
+}
+
 function metadata(folder) {
   try {
     // Determine if we're scanning a valid git repo.
@@ -301,12 +319,10 @@ function metadata(folder) {
     // Get the repository's remote default branch independently from the checked-out branch.
     const repositoryDefaultBranch = defaultBranch(folder)
 
-    // Get the branch name.
-    const branch = execSync('git rev-parse --abbrev-ref HEAD', { cwd: folder }).toString().trim()
-
-    // Get the commit identifier and timestamp.
+    // Get the commit identifier, branch name, and timestamp.
     const shortCommitId = execSync('git rev-parse --short HEAD', { cwd: folder }).toString().trim()
     const fullCommitId = execSync('git rev-parse HEAD', { cwd: folder }).toString().trim()
+    const branch = currentBranch(folder, fullCommitId)
     const commitTime = execSync('git show -s --format=%cI HEAD', { cwd: folder }).toString().trim()
 
     // Get the tags for the current commit.
@@ -391,7 +407,6 @@ git rev-list --abbrev=4 --abbrev-commit --all | \
     if (!metadata.repo.contributors) throw new Error('no repository contributors present')
     if (!metadata.commit.id) throw new Error('commit ID not present')
     if (!metadata.commit.time) throw new Error('commit time not present')
-    if (!metadata.commit.branch) throw new Error('branch not present')
 
     return metadata
   } catch (error) {
