@@ -151,6 +151,7 @@ If no target is specified, the current working directory is scanned.
 | `-f, --format`     | Output format for severity display: `security` (high/moderate/low) or `sarif` (error/warning/note). |
 | `-e, --escalate`   | Treat specified lower severities as high (e.g. `--escalate=moderate,low`).                          |
 | `-l, --local`      | Run a local scan (don't upload scan findings to Eureka).                                            |
+| `-g, --diff`       | Only report findings on lines changed since the given base ref (e.g. `--diff=origin/main`).         |
 | `--disable-analytics` | Disable analytics for this command run.                                                          |
 | `--skip-sbom`      | Skip SBOM generation.                                                                               |
 
@@ -159,6 +160,16 @@ If no target is specified, the current working directory is scanned.
 | Parameter | Description                                             |
 | --------- | ------------------------------------------------------- |
 | `TARGET`  | (Optional) Path to scan. Defaults to current directory. |
+
+#### Branches in CI/CD Pipelines
+
+CI systems usually check out a commit instead of a branch. Radar CLI then takes the branch from the variables of the CI system, if they are about the commit that is checked out. GitHub Actions, GitLab CI, Bitbucket Pipelines, Azure Pipelines, and Jenkins are supported. For pull requests, this is the source branch.
+
+The branch is reported as unknown for tags, for pull requests from forks, and if the job checks out another commit. Eureka still records the findings of such scans, but doesn't mark any vulnerabilities as fixed. Checking out the branch itself (e.g. `git checkout my-branch`) always works.
+
+#### Pull Request Scans
+
+With `--diff`, Radar CLI only reports findings on the lines that changed since a base ref. The base ref has to be available locally, so make sure that the CI job doesn't make a shallow clone. Eureka marks a vulnerability of the scanned branch as fixed if it is gone and the pull request touched its lines. For this, Radar CLI also uploads the changed line numbers, and the rule and file of each finding outside of them.
 
 #### Category and Scanner Selection
 
