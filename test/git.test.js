@@ -5,11 +5,14 @@ const os = require('node:os')
 const path = require('node:path')
 const { beforeEach, afterEach, test } = require('node:test')
 const git = require('../src/util/git')
+const parseDiff = require('../src/util/git/diff')
+const filterByDiff = require('../src/util/sarif/transforms/filter_by_diff')
 
 const originalEnv = process.env
 let folder
 
 const run = (...args) => execFileSync('git', args, { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+const write = (file, lines) => fs.writeFileSync(path.join(folder, file), lines.join('\n') + '\n')
 const commit = () => {
   run('add', '-A')
   run('commit', '--quiet', '--allow-empty', '-m', 'change')
@@ -72,4 +75,56 @@ test('metadata has the branch of a pull request that was merged locally', () => 
   const metadata = git.metadata(folder)
   assert.equal(metadata.commit?.branch, 'feature/a')
   assert.notEqual(metadata.commit.id, id)
+})
+
+test('diff has added and removed lines, whatever the configuration of Git', () => {
+  write('edited.js', ['1', '2', '3', '4', '5'])
+  write('with space.js', ['1'])
+  write('é.js', ['1'])
+  write('deleted.js', ['1', '2'])
+  write('tricky.sql', ['1', '-- a/tricky.sql', '3'])
+  commit()
+  run('checkout', '--quiet', '-b', 'feature/a')
+  write('edited.js', ['1', 'two', '3', '5', '6', '7'])
+  write('with space.js', ['1', '2'])
+  write('é.js', ['one'])
+  write('tricky.sql', ['1', '++ b/other.js', '3', '4'])
+  fs.rmSync(path.join(folder, 'deleted.js'))
+  commit()
+  run('config', 'diff.noprefix', 'true')
+  run('config', 'color.ui', 'always')
+
+  assert.deepEqual(Object.fromEntries(parseDiff(run(...parseDiff.GIT_ARGS, 'main...HEAD'))), {
+    'edited.js': { added: [[2, 2], [5, 6]], removed: [[2, 2], [4, 4]] },
+    'with space.js': { added: [[2, 2]], removed: [] },
+    'é.js': { added: [[1, 1]], removed: [[1, 1]] },
+    'deleted.js': { added: [], removed: [[1, 2]] },
+    'tricky.sql': { added: [[2, 2], [4, 4]], removed: [[2, 2]] }
+  })
+})
+
+test('filtering by diff reports a partial scope and what was left out', () => {
+  const result = (ruleId, uri, startLine) => ({
+    ruleId,
+    locations: [{ physicalLocation: { artifactLocation: { uri }, region: { startLine } } }]
+  })
+  const diff = new Map([['a.js', { added: [[2, 3]], removed: [[9, 9]] }]])
+  const sarif = filterByDiff({
+    runs: [
+      {
+        properties: { includedirs: ['src'] },
+        results: [result('R1', 'a.js', 2), result('R1', 'a.js', 9), result('R1', 'a.js', 10), result('R2', 'b.js', 2), { ruleId: 'R3' }]
+      },
+      { results: [] }
+    ]
+  }, diff)
+  const files = [{ path: 'a.js', added: [[2, 3]], removed: [[9, 9]] }]
+
+  assert.deepEqual(sarif.runs[0].results, [result('R1', 'a.js', 2)])
+  assert.deepEqual(sarif.runs[0].properties, {
+    includedirs: ['src'],
+    analysisscope: 'diff',
+    diff: { files, omitted: [{ ruleId: 'R1', uri: 'a.js' }, { ruleId: 'R2', uri: 'b.js' }, { ruleId: 'R3', uri: undefined }] }
+  })
+  assert.deepEqual(sarif.runs[1].properties, { analysisscope: 'diff', diff: { files, omitted: [] } })
 })

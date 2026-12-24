@@ -1,47 +1,83 @@
-const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 
-// Returns Map<filePath, [startLine, endLine][]> of added-line ranges in the new file.
-module.exports = (diffOutput) => {
-  const ranges = new Map()
-  let currentFile = null
-  let lineNumber = 0
+// Produces the output that this parser expects, no matter how the user configured Git.
+const GIT_ARGS = [
+  '-c', 'core.quotePath=false',
+  '-c', 'diff.relative=false',
+  'diff', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv',
+  '--src-prefix=a/', '--dst-prefix=b/'
+]
+
+// Reads the path from a line such as `+++ b/path`. Git appends a tab if the path has spaces,
+// and quotes it if it has special characters.
+const parsePath = (line, prefix) => {
+  let file = line.slice(4).replace(/\t$/, '')
+  if (file.startsWith('"')) {
+    try {
+      file = JSON.parse(file)
+    } catch (error) {
+      return null
+    }
+  }
+  return file.startsWith(prefix) ? file.slice(prefix.length) : null
+}
+
+// Returns Map<filePath, { added, removed }>, where both are [startLine, endLine][]. Added lines are
+// numbered as in the new file, and removed lines as in the old one.
+const parseDiff = (diffOutput) => {
+  const files = new Map()
+  const addRange = (file, side, start) => {
+    if (file === null) return
+    if (!files.has(file)) files.set(file, { added: [], removed: [] })
+    const ranges = files.get(file)[side]
+    const last = ranges.at(-1)
+    if (last && last[1] === start - 1) last[1] = start
+    else ranges.push([start, start])
+  }
+
+  let oldFile = null
+  let newFile = null
+  let oldLine = 0
+  let newLine = 0
+  // How much of the current hunk is left. Its lines can look like headers, e.g. "--- a/file".
+  let oldLeft = 0
+  let newLeft = 0
 
   for (const line of diffOutput.split('\n')) {
-    if (line.startsWith('diff --git ')) {
-      currentFile = null
-      lineNumber = 0
-      continue
-    }
-
-    if (line.startsWith('+++ b/')) {
-      currentFile = line.slice(6)
-      if (!ranges.has(currentFile)) ranges.set(currentFile, [])
-      continue
-    }
-
-    const hunkMatch = line.match(HUNK_HEADER)
-    if (hunkMatch) {
-      lineNumber = parseInt(hunkMatch[1], 10)
-      continue
-    }
-
-    if (!currentFile || lineNumber === 0) continue
-
-    if (line.startsWith('+')) {
-      const fileRanges = ranges.get(currentFile)
-      const last = fileRanges[fileRanges.length - 1]
-      if (last && last[1] === lineNumber - 1) {
-        last[1] = lineNumber
-      } else {
-        fileRanges.push([lineNumber, lineNumber])
+    if (oldLeft > 0 || newLeft > 0) {
+      if (line.startsWith('+')) {
+        addRange(newFile, 'added', newLine++)
+        newLeft--
+      } else if (line.startsWith('-')) {
+        addRange(oldFile, 'removed', oldLine++)
+        oldLeft--
+      } else if (!line.startsWith('\\')) {
+        oldLine++
+        newLine++
+        oldLeft--
+        newLeft--
       }
-      lineNumber++
-    } else if (line.startsWith('-')) {
-      // Deleted line — doesn't exist in new file, don't advance line counter
-    } else {
-      lineNumber++
+      continue
+    }
+
+    const hunk = line.match(HUNK_HEADER)
+    if (hunk) {
+      oldLine = Number(hunk[1])
+      oldLeft = Number(hunk[2] ?? 1)
+      newLine = Number(hunk[3])
+      newLeft = Number(hunk[4] ?? 1)
+    } else if (line.startsWith('diff --git ')) {
+      oldFile = null
+      newFile = null
+    } else if (line.startsWith('--- ')) {
+      oldFile = parsePath(line, 'a/')
+    } else if (line.startsWith('+++ ')) {
+      newFile = parsePath(line, 'b/')
     }
   }
 
-  return ranges
+  return files
 }
+
+module.exports = parseDiff
+module.exports.GIT_ARGS = GIT_ARGS
