@@ -167,6 +167,12 @@ CI systems usually check out a commit instead of a branch. Radar CLI then takes 
 
 The branch is reported as unknown for tags, for pull requests from forks, and if the job checks out another commit. Eureka still records the findings of such scans, but doesn't mark any vulnerabilities as fixed. Checking out the branch itself (e.g. `git checkout my-branch`) always works.
 
+#### Commit History
+
+Scans of a branch can finish in a different order than its commits were made. To let Eureka put them in order, Radar CLI uploads the IDs of up to 1,000 commits that the scanned one is based on. Just before it uploads the results, it also checks if the scanned commit is still the latest one of its branch. For pull requests that the CI system merged, both are about the last commit of the source branch.
+
+Shallow clones with less than 50 levels of history don't have enough commits. Radar CLI then downloads the missing ones, without any files, to a temporary directory. This takes up to 30 seconds, uses the credentials that are stored in the checkout, and doesn't change the checkout. If it isn't possible, the scan continues without the history. To avoid the download, clone at least 50 levels (e.g. `fetch-depth: 50` for `actions/checkout`).
+
 #### Pull Request Scans
 
 With `--diff`, Radar CLI only reports findings on the lines that changed since a base ref. The base ref has to be available locally, so make sure that the CI job doesn't make a shallow clone. Eureka marks a vulnerability of the scanned branch as fixed if it is gone and the pull request touched its lines. For this, Radar CLI also uploads the changed line numbers, and the rule and file of each finding outside of them.

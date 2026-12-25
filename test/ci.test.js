@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
-const { getCiBranch } = require('../src/util/ci')
+const { getCiBranch, getCiHeadCommit } = require('../src/util/ci')
 
 const HEAD = 'a'.repeat(40)
 const OTHER = 'b'.repeat(40)
@@ -63,5 +63,25 @@ const cases = [
 for (const [name, env, expected, parents] of cases) {
   test(`branch in CI: ${name}`, () => {
     assert.equal(getCiBranch({ commit: HEAD, parents, env }), expected)
+  })
+}
+
+const headCases = [
+  ['a commit without a merge', withGithubEvent(pullRequest(OTHER), { GITHUB_REF: 'refs/pull/1/merge', GITHUB_SHA: HEAD }), HEAD, [MERGED]],
+  ['no CI', {}, HEAD],
+  ['GitHub pull request', withGithubEvent(pullRequest(OTHER), { GITHUB_REF: 'refs/pull/1/merge', GITHUB_SHA: HEAD }), OTHER],
+  ['GitHub pull request, other merge checked out', withGithubEvent(pullRequest(OTHER), { GITHUB_REF: 'refs/pull/1/merge', GITHUB_SHA: 'd'.repeat(40) }), HEAD],
+  ['GitHub push of a merge', withGithubEvent({}, { GITHUB_REF: 'refs/heads/main', GITHUB_SHA: HEAD }), HEAD],
+  ['GitLab merged result', { ...gitlabMergeRequest, CI_MERGE_REQUEST_SOURCE_BRANCH_SHA: OTHER }, OTHER],
+  ['GitLab merge request', gitlabMergeRequest, HEAD],
+  ['Bitbucket pull request, short commit', { ...bitbucket, BITBUCKET_COMMIT: OTHER.slice(0, 12) }, OTHER],
+  ['Bitbucket push of a merge', { ...bitbucket, BITBUCKET_COMMIT: HEAD }, HEAD],
+  ['Azure pull request', { ...azure, SYSTEM_PULLREQUEST_SOURCEBRANCH: 'refs/heads/feature/a', SYSTEM_PULLREQUEST_SOURCECOMMITID: OTHER }, OTHER],
+  ['Jenkins pull request, merged locally', { ...jenkins, GIT_COMMIT: OTHER, CHANGE_ID: '1', CHANGE_BRANCH: 'feature/a' }, OTHER]
+]
+
+for (const [name, env, expected, parents = [MERGED, OTHER]] of headCases) {
+  test(`last commit of the branch in CI: ${name}`, () => {
+    assert.equal(getCiHeadCommit({ commit: HEAD, parents, env }), expected)
   })
 }

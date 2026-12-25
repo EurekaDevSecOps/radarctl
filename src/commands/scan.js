@@ -242,7 +242,9 @@ module.exports = {
       // Send telemetry: scan started (stage 2).
       if (telemetry.enabled && scanID && !args.LOCAL) {
         try {
-          const res = await telemetry.sendSensitive(`scans/:scanID/started`, { scanID }, { metadata, timestamp })
+          const history = git.revisionHistory(target, metadata)
+          const details = history ? { ...metadata, commit: { ...metadata.commit, history } } : metadata
+          const res = await telemetry.sendSensitive(`scans/:scanID/started`, { scanID }, { metadata: details, timestamp })
           if (!res.ok) log(`WARNING: Scan started (stage 2) telemetry upload failed: [${res.status}] ${res.statusText}: ${await res.text()}`)
         } catch (error) {
           logTelemetrySkipped(log, error, args.DEBUG)
@@ -326,7 +328,9 @@ module.exports = {
       // Send telemetry: scan results.
       if (telemetry.enabled && scanID && !args.LOCAL) {
         try {
-          const res = await telemetry.sendSensitive(`scans/:scanID/results`, { scanID }, { findings: results.sarif, log: results.log, sboms })
+          // Check this last, because the branch can change while the scanners run.
+          const isLatestCommit = git.isLatestRevision(target, metadata)
+          const res = await telemetry.sendSensitive(`scans/:scanID/results`, { scanID }, { findings: results.sarif, log: results.log, sboms, isLatestCommit })
           if (!res.ok) log(`WARNING: Scan results telemetry upload failed: [${res.status}] ${res.statusText}: ${await res.text()}`)
         } catch (error) {
           logTelemetrySkipped(log, error, args.DEBUG)

@@ -8,14 +8,20 @@ const resultsDispatcher = new Agent({
   bodyTimeout: 15 * 60 * 1000
 })
 
+// Waiting times before each new attempt to upload the results.
+const RETRY_DELAYS = [2 * 1000, 10 * 1000, 30 * 1000]
+const isTemporaryStatus = (status) => status === 429 || status >= 500
+
 class Telemetry {
   #EUREKA_AGENT_TOKEN = process.env.EUREKA_AGENT_TOKEN
   #USER_AGENT = `RadarCLI/${pkg.version} (${pkg.name}@${pkg.version}; ${process?.platform}-${process?.arch}; ${process?.release?.name}-${process?.version})`
   #EWA_URL
   #failedScanID // ensure there that scan failure is reported only once
   #tokenContextByScanID
+  #retryDelays
 
-  constructor() {
+  constructor({ retryDelays = RETRY_DELAYS } = {}) {
+    this.#retryDelays = retryDelays
     this.enabled = !!this.#EUREKA_AGENT_TOKEN
     this.#EWA_URL = this.#claims(this.#EUREKA_AGENT_TOKEN).aud?.replace(/\/$/, '')
     this.#failedScanID = undefined
@@ -38,6 +44,7 @@ class Telemetry {
 
   async sendSensitive(path, params, body) {
     this.#cacheTokenContext(path, params, body)
+    if (path === `scans/:scanID/results`) return this.#sendWithRetries(path, params, body)
     try {
       return this.send(path, params, body, await this.#token(params?.scanID))
     } catch (error) {
@@ -75,6 +82,39 @@ class Telemetry {
   // private
   //
 
+  // Uploads again after temporary problems. The server recognizes results that it already has.
+  async #sendWithRetries(path, params, body) {
+    for (let attempt = 0; ; attempt++) {
+      const isLastAttempt = attempt >= this.#retryDelays.length
+      let res, failure
+      try {
+        // Every token can only be used once.
+        res = await this.#sendRaw(path, params, body, await this.#token(params?.scanID))
+      } catch (error) {
+        failure = error
+      }
+
+      const isTemporary = failure ? this.#isTemporaryError(failure) : isTemporaryStatus(res.status)
+      if (isLastAttempt || !isTemporary) {
+        if (failure || !res.ok) await this.#reportScanFailure(path, params)
+        if (failure) throw failure
+        return res
+      }
+
+      // Free the connection.
+      await res?.body?.cancel().catch(() => {})
+      await new Promise(resolve => setTimeout(resolve, this.#retryDelays[attempt]))
+    }
+  }
+
+  #isTemporaryError(error) {
+    // The token was refused, or could not be requested.
+    if (error.status) return isTemporaryStatus(error.status)
+    const cause = error instanceof TypeError ? error : error.cause
+    // This is how fetch() reports network errors. Other type errors are mistakes in the code.
+    return cause instanceof TypeError && ['fetch failed', 'terminated'].includes(cause.message)
+  }
+
   #claims(jwt) {
     let claims = undefined
     try { claims = jwtDecode(jwt) } catch (error) {}
@@ -96,7 +136,9 @@ class Telemetry {
         body: JSON.stringify(tokenContext ?? {})
       })
       if (!response.ok) {
-        throw new Error(`Telemetry token request failed at /vdbe/token [${response.status}] ${response.statusText}: ${await response.text()}`)
+        const error = new Error(`Telemetry token request failed at /vdbe/token [${response.status}] ${response.statusText}: ${await response.text()}`)
+        error.status = response.status
+        throw error
       }
       const data = await response.json()
       return data.token
@@ -105,7 +147,9 @@ class Telemetry {
       const message = repository
         ? `Sensitive telemetry was skipped because the configured EUREKA_AGENT_TOKEN is not authorized for repository '${repository}'.`
         : 'Sensitive telemetry was skipped because the configured EUREKA_AGENT_TOKEN could not be authorized for the current scanned repository.'
-      throw new Error(message, { cause: error })
+      const failure = new Error(message, { cause: error })
+      failure.status = error.status
+      throw failure
     }
   }
 
@@ -221,7 +265,7 @@ class Telemetry {
     if (path === `scans/:scanID/started`) body = { ...body }
     if (path === `scans/:scanID/completed`) body = { ...this.#toFindings(body.summary), timestamp: DateTime.now().toISO(), status: 'success', log: { sizeBytes: 0, warnings: 0, errors: 0, link: 'none' }, params: { id: '' }, scanExitCode: body.scanExitCode }
     if (path === `scans/:scanID/failed`) body = { ...body, timestamp: DateTime.now().toISO(), status: 'failure', findings: { total: 0, critical: 0, high: 0, med: 0, low: 0 }, log: { sizeBytes: 0, warnings: 0, errors: 0, link: 'none' }, params: { id: '' }}
-    if (path === `scans/:scanID/results`) body = { findings: body.findings /* SARIF */, log: Buffer.from(body.log, 'utf8').toString('base64'), sboms: body.sboms }
+    if (path === `scans/:scanID/results`) body = { findings: body.findings /* SARIF */, log: Buffer.from(body.log, 'utf8').toString('base64'), sboms: body.sboms, isLatestCommit: body.isLatestCommit }
     return JSON.stringify(body)
   }
 
