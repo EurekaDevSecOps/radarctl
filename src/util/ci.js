@@ -87,7 +87,8 @@ const readGithubEvent = (env) => {
   }
 }
 
-// Each entry returns the branch that the CI job runs for, and the commits that it belongs to.
+// Each entry returns the branch that the CI job runs for, and the commits that it belongs to. If that
+// commit is a merge that the CI system made, "head" is the last commit of the branch itself.
 // Branches of forks are left out: a fork's "main" is not the "main" of this repository.
 const CI_BRANCHES = [
   {
@@ -106,7 +107,7 @@ const CI_BRANCHES = [
         // ...or, by default, the result of merging it. For the "pull_request_target" event this is
         // the target branch instead.
         env.GITHUB_REF?.startsWith('refs/pull/')
-          ? { ...pullRequestBranch, commit: env.GITHUB_SHA }
+          ? { ...pullRequestBranch, commit: env.GITHUB_SHA, head: pullRequest?.head?.sha }
           : {
               branch: env.GITHUB_REF?.startsWith('refs/heads/') ? env.GITHUB_REF : undefined,
               commit: env.GITHUB_SHA
@@ -121,7 +122,9 @@ const CI_BRANCHES = [
       {
         branch: env.CI_COMMIT_BRANCH || env.CI_MERGE_REQUEST_SOURCE_BRANCH_NAME,
         fork: env.CI_MERGE_REQUEST_SOURCE_PROJECT_ID !== env.CI_MERGE_REQUEST_PROJECT_ID,
-        commit: env.CI_COMMIT_SHA
+        commit: env.CI_COMMIT_SHA,
+        // Only set if the merge request was merged for the job.
+        head: env.CI_MERGE_REQUEST_SOURCE_BRANCH_SHA
       }
     ]
   },
@@ -141,7 +144,8 @@ const CI_BRANCHES = [
         ? {
             branch: env.SYSTEM_PULLREQUEST_SOURCEBRANCH,
             fork: env.SYSTEM_PULLREQUEST_ISFORK?.toLowerCase() === 'true',
-            commit: env.BUILD_SOURCEVERSION
+            commit: env.BUILD_SOURCEVERSION,
+            head: env.SYSTEM_PULLREQUEST_SOURCECOMMITID
           }
         : {
             branch: env.BUILD_SOURCEBRANCH?.startsWith('refs/heads/') ? env.BUILD_SOURCEBRANCH : undefined,
@@ -165,22 +169,40 @@ const CI_BRANCHES = [
 ]
 
 /**
- * Returns the branch that the CI job runs for, or null if it's unknown. CI systems check out a
- * commit rather than a branch, so Git can't tell. The job may also have checked out something else
- * on its own, so the CI variables only count if they are about the commit that is being scanned.
+ * Finds what the CI job runs for, or nothing if it's unknown. CI systems check out a commit rather than
+ * a branch, so Git can't tell. The job may also have checked out something else on its own, so the CI
+ * variables only count if they are about the commit that is being scanned.
  */
-const getCiBranch = ({ commit, parents = [], env = process.env }) => {
+const findCiCandidate = ({ commit, parents = [], env = process.env }) => {
   const ci = CI_BRANCHES.find(({ detect }) => detect(env))
-  if (!ci) return null
+  if (!ci) return undefined
 
-  const candidate = ci.candidates(env).find(({ commit: ciCommit, merged }) =>
+  return ci.candidates(env).find(({ commit: ciCommit, merged }) =>
     // Some systems shorten the commit ID.
     ciCommit?.length >= 7 && [commit, ...(merged && parents.length > 1 ? parents : [])]
       .some((id) => id.startsWith(ciCommit))
   )
+}
+
+/** Returns the branch that the CI job runs for, or null if it's unknown. */
+const getCiBranch = (options) => {
+  const candidate = findCiCandidate(options)
   if (!candidate || candidate.fork) return null
 
   return stripBranchPrefix(candidate.branch) || null
+}
+
+/**
+ * Returns the last commit of the branch that is being scanned. That is the scanned commit, unless the CI
+ * system merged the branch into its target first. Two such merges are never based on each other, so they
+ * don't tell which scan is newer.
+ */
+const getCiHeadCommit = ({ commit, parents = [], env = process.env }) => {
+  if (parents.length < 2) return commit
+
+  const candidate = findCiCandidate({ commit, parents, env })
+  const head = candidate?.head || (candidate?.merged && candidate.commit)
+  return (head?.length >= 7 && parents.find((id) => id.startsWith(head))) || commit
 }
 
 module.exports = {
@@ -193,6 +215,7 @@ module.exports = {
   isGitlabCi,
   isSelfManagedGitlabCi,
   getCiBranch,
+  getCiHeadCommit,
   getCiProvider,
   getCloneDir
 }

@@ -1,6 +1,7 @@
 const { execSync } = require('node:child_process')
 const hostedGitInfo = require('hosted-git-info')
-const { getCiBranch, isGitlabCi } = require('../ci')
+const { getCiBranch, getCiHeadCommit, isGitlabCi } = require('../ci')
+const { commitParents, history, isLatestCommit } = require('./history')
 
 
 function isAzureDevOpsUrl(originUrl) {
@@ -289,13 +290,33 @@ function currentBranch(folder, commit) {
     // A commit is checked out, not a branch.
   }
 
-  // Read the parents from the commit itself, because Git hides them in shallow clones.
-  const parents = execSync('git cat-file -p HEAD', { cwd: folder, maxBuffer: 64 * 1024 * 1024 })
-    .toString().split('\n\n')[0].split('\n')
-    .filter(line => line.startsWith('parent '))
-    .map(line => line.slice('parent '.length))
+  return getCiBranch({ commit, parents: commitParents(folder) }) ?? ''
+}
 
-  return getCiBranch({ commit, parents }) ?? ''
+// Returns what tells the order of scans: the last commit of the branch and the commits it is based on.
+// Returns undefined if it's unknown. This may take a while, because it can access the network.
+function revisionHistory(folder, metadata) {
+  if (metadata.type !== 'git') return undefined
+  try {
+    const { id, branch } = metadata.commit
+    const head = getCiHeadCommit({ commit: id, parents: commitParents(folder, id) })
+    const known = history(folder, { commit: head, branch })
+    return known ? { head, ...known } : undefined
+  } catch (error) {
+    return undefined
+  }
+}
+
+// Tells if the scanned commit is still the latest one of its branch, or null if that is unknown.
+function isLatestRevision(folder, metadata) {
+  if (metadata.type !== 'git') return null
+  try {
+    const { id, branch } = metadata.commit
+    const head = getCiHeadCommit({ commit: id, parents: commitParents(folder, id) })
+    return isLatestCommit(folder, { commit: head, branch })
+  } catch (error) {
+    return null
+  }
 }
 
 function metadata(folder) {
@@ -465,6 +486,8 @@ function isValidEmail(email) {
 
 module.exports = {
   defaultBranch,
+  isLatestRevision,
   metadata,
+  revisionHistory,
   root
 }
