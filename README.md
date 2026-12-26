@@ -173,6 +173,10 @@ Scans of a branch can finish in a different order than its commits were made. To
 
 Shallow clones with less than 50 levels of history don't have enough commits. Radar CLI then downloads the missing ones, without any files, to a temporary directory. This takes up to 30 seconds, uses the credentials that are stored in the checkout, and doesn't change the checkout. If it isn't possible, the scan continues without the history. To avoid the download, clone at least 50 levels (e.g. `fetch-depth: 50` for `actions/checkout`).
 
+#### Uncommitted Changes
+
+Outside of CI, Radar CLI also tells Eureka if the scanned files differ from the last commit, including new files that Git doesn't ignore. The output file of the scan doesn't count. Such a scan says nothing about a commit, so Eureka doesn't store the security posture of the branch with it.
+
 #### Pull Request Scans
 
 With `--diff`, Radar CLI only reports findings on the lines that changed since a base ref. The base ref has to be available locally, so make sure that the CI job doesn't make a shallow clone. Eureka marks a vulnerability of the scanned branch as fixed if it is gone and the pull request touched its lines. For this, Radar CLI also uploads the changed line numbers, and the rule and file of each finding outside of them.
