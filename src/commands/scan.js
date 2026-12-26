@@ -243,7 +243,8 @@ module.exports = {
       if (telemetry.enabled && scanID && !args.LOCAL) {
         try {
           const history = git.revisionHistory(target, metadata)
-          const details = history ? { ...metadata, commit: { ...metadata.commit, history } } : metadata
+          const dirty = git.hasUncommittedChanges(target, metadata, outfile)
+          const details = metadata.commit ? { ...metadata, commit: { ...metadata.commit, history, dirty } } : metadata
           const res = await telemetry.sendSensitive(`scans/:scanID/started`, { scanID }, { metadata: details, timestamp })
           if (!res.ok) log(`WARNING: Scan started (stage 2) telemetry upload failed: [${res.status}] ${res.statusText}: ${await res.text()}`)
         } catch (error) {

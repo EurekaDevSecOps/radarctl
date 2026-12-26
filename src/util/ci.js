@@ -184,6 +184,10 @@ const findCiCandidate = ({ commit, parents = [], env = process.env }) => {
   )
 }
 
+/** Whether this runs in a CI job. Most systems set "CI", also ones that are not listed above. */
+const isCi = (env = process.env) =>
+  (!!env.CI && env.CI.toLowerCase() !== 'false') || CI_BRANCHES.some(({ detect }) => detect(env))
+
 /** Returns the branch that the CI job runs for, or null if it's unknown. */
 const getCiBranch = (options) => {
   const candidate = findCiCandidate(options)
@@ -211,6 +215,7 @@ module.exports = {
   getGithubCloneDir,
   getGitlabCloneDir,
   isBitbucketCi,
+  isCi,
   isGithubActions,
   isGitlabCi,
   isSelfManagedGitlabCi,

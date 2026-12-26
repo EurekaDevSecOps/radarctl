@@ -1,6 +1,8 @@
-const { execSync } = require('node:child_process')
+const { execFileSync, execSync } = require('node:child_process')
+const fs = require('node:fs')
+const path = require('node:path')
 const hostedGitInfo = require('hosted-git-info')
-const { getCiBranch, getCiHeadCommit, isGitlabCi } = require('../ci')
+const { getCiBranch, getCiHeadCommit, isCi, isGitlabCi } = require('../ci')
 const { commitParents, history, isLatestCommit } = require('./history')
 
 
@@ -319,6 +321,29 @@ function isLatestRevision(folder, metadata) {
   }
 }
 
+// Tells if the files in the folder differ from the commit, including new files that Git doesn't ignore.
+// The output file of the scan doesn't count, because it may be there from the last scan. In CI, build steps
+// often change files, so the answer is always no. Returns undefined if it's unknown.
+function hasUncommittedChanges(folder, metadata, outfile) {
+  if (metadata.type !== 'git') return undefined
+  if (isCi()) return false
+  try {
+    const paths = ['.']
+    if (outfile && fs.existsSync(outfile)) {
+      const relative = path.relative(fs.realpathSync(folder), fs.realpathSync(outfile))
+      if (!relative.startsWith('..')) paths.push(`:(exclude,literal)${relative}`)
+    }
+    const args = ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--', ...paths]
+    return execFileSync('git', args, {
+      cwd: folder,
+      maxBuffer: 1024 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).length > 0
+  } catch (error) {
+    return undefined
+  }
+}
+
 function metadata(folder) {
   try {
     // Determine if we're scanning a valid git repo.
@@ -486,6 +511,7 @@ function isValidEmail(email) {
 
 module.exports = {
   defaultBranch,
+  hasUncommittedChanges,
   isLatestRevision,
   metadata,
   revisionHistory,
