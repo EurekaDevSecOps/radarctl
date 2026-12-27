@@ -77,6 +77,63 @@ test('metadata has the branch of a pull request that was merged locally', () => 
   assert.notEqual(metadata.commit.id, id)
 })
 
+const isDirty = (outfile, target = folder) => git.hasUncommittedChanges(target, git.metadata(folder), outfile)
+
+test('changed, staged, deleted and new files are uncommitted changes', () => {
+  write('a.js', ['1'])
+  write('.gitignore', ['ignored.js'])
+  commit()
+  write('ignored.js', ['1'])
+  assert.equal(isDirty(), false)
+
+  write('a.js', ['2'])
+  assert.equal(isDirty(), true)
+  run('add', 'a.js')
+  assert.equal(isDirty(), true)
+  commit()
+  assert.equal(isDirty(), false)
+
+  write('new.js', ['1'])
+  assert.equal(isDirty(), true)
+  commit()
+  fs.rmSync(path.join(folder, 'a.js'))
+  assert.equal(isDirty(), true)
+})
+
+test('only changes in the scanned folder count, without the output file', () => {
+  for (const name of ['src', 'lib', 'out']) fs.mkdirSync(path.join(folder, name))
+  write('src/a.js', ['1'])
+  write('lib/a.js', ['1'])
+  commit()
+  write('lib/a.js', ['2'])
+  assert.equal(isDirty(undefined, path.join(folder, 'src')), false)
+  assert.equal(isDirty(), true)
+  commit()
+
+  const outfile = path.join(folder, 'out', 'scan[1].sarif')
+  assert.equal(isDirty(outfile), false)
+  write('out/scan[1].sarif', ['{}'])
+  assert.equal(isDirty(outfile), false)
+  assert.equal(isDirty(outfile, path.join(folder, 'src')), false)
+  assert.equal(isDirty(), true)
+  write('out/scan1.sarif', ['{}'])
+  assert.equal(isDirty(outfile), true)
+})
+
+test('there are no uncommitted changes in CI, and none are known without Git', () => {
+  commit()
+  write('new.js', ['1'])
+  for (const env of [{ CI: 'true' }, { TF_BUILD: 'True' }, { JENKINS_URL: 'https://jenkins.example.com' }]) {
+    process.env = { PATH: originalEnv.PATH, HOME: originalEnv.HOME, ...env }
+    assert.equal(isDirty(), false)
+  }
+  process.env = { PATH: originalEnv.PATH, HOME: originalEnv.HOME, CI: 'false' }
+  assert.equal(isDirty(), true)
+
+  assert.equal(git.hasUncommittedChanges(folder, { type: 'folder' }), undefined)
+  assert.equal(git.hasUncommittedChanges(path.join(folder, 'missing'), { type: 'git' }), undefined)
+})
+
 test('diff has added and removed lines, whatever the configuration of Git', () => {
   write('edited.js', ['1', '2', '3', '4', '5'])
   write('with space.js', ['1'])
