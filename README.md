@@ -175,7 +175,7 @@ Shallow clones with less than 50 levels of history don't have enough commits. Ra
 
 #### Uncommitted Changes
 
-Outside of CI, Radar CLI also tells Eureka if the scanned files differ from the last commit, including new files that Git doesn't ignore. The output file of the scan doesn't count. Such a scan says nothing about a commit, so Eureka doesn't store the security posture of the branch with it.
+Outside of CI, Radar CLI also tells Eureka if the scanned files differ from the last commit, including new files that Git doesn't ignore. The output file of the scan doesn't count. Eureka then marks the review as one of uncommitted changes, and shows the commit only as what they are based on.
 
 #### Pull Request Scans
 
