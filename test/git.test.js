@@ -81,6 +81,7 @@ test('diff has added and removed lines, whatever the configuration of Git', () =
   write('edited.js', ['1', '2', '3', '4', '5'])
   write('with space.js', ['1'])
   write('é.js', ['1'])
+  write('a\u0001b.js', ['1'])
   write('deleted.js', ['1', '2'])
   write('tricky.sql', ['1', '-- a/tricky.sql', '3'])
   commit()
@@ -88,6 +89,7 @@ test('diff has added and removed lines, whatever the configuration of Git', () =
   write('edited.js', ['1', 'two', '3', '5', '6', '7'])
   write('with space.js', ['1', '2'])
   write('é.js', ['one'])
+  write('a\u0001b.js', ['one'])
   write('tricky.sql', ['1', '++ b/other.js', '3', '4'])
   fs.rmSync(path.join(folder, 'deleted.js'))
   commit()
@@ -98,6 +100,7 @@ test('diff has added and removed lines, whatever the configuration of Git', () =
     'edited.js': { added: [[2, 2], [5, 6]], removed: [[2, 2], [4, 4]] },
     'with space.js': { added: [[2, 2]], removed: [] },
     'é.js': { added: [[1, 1]], removed: [[1, 1]] },
+    'a\u0001b.js': { added: [[1, 1]], removed: [[1, 1]] },
     'deleted.js': { added: [], removed: [[1, 2]] },
     'tricky.sql': { added: [[2, 2], [4, 4]], removed: [[2, 2]] }
   })

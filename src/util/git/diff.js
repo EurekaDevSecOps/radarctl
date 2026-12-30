@@ -13,11 +13,11 @@ const GIT_ARGS = [
 const parsePath = (line, prefix) => {
   let file = line.slice(4).replace(/\t$/, '')
   if (file.startsWith('"')) {
-    try {
-      file = JSON.parse(file)
-    } catch (error) {
-      return null
-    }
+    if (!file.endsWith('"')) return null
+    // Git quotes paths using C escapes, including octal escapes for control bytes.
+    const escapes = { a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' }
+    file = file.slice(1, -1).replace(/\\([0-7]{3}|[abfnrtv"\\])/g, (_, escape) =>
+      escape.length === 3 ? String.fromCharCode(parseInt(escape, 8)) : (escapes[escape] ?? escape))
   }
   return file.startsWith(prefix) ? file.slice(prefix.length) : null
 }
