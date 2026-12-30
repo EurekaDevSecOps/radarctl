@@ -286,7 +286,8 @@ module.exports = {
       // Filter findings to only those on changed lines, if a base ref was provided.
       // Runs after normalize so the SARIF URIs match the paths from `git diff`.
       if (args.DIFF) {
-        const diffOutput = execFileSync('git', ['diff', `${args.DIFF}...HEAD`], { cwd: target }).toString()
+        log(`Reporting only findings on lines changed since ${args.DIFF}.`)
+        const diffOutput = execFileSync('git', [...parseDiff.GIT_ARGS, `${args.DIFF}...HEAD`], { cwd: target, maxBuffer: 1024 * 1024 * 1024 }).toString()
         const diffRanges = parseDiff(diffOutput)
         SARIF.transforms.filterByDiff(results.sarif, diffRanges)
       }

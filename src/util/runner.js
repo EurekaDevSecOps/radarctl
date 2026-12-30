@@ -37,12 +37,14 @@ const runAll = async ({ scanners, target, assets, outdir, quiet, log }) => {
       let exitCode = null
       for (const p of processes) {
         if (p.killed || p.exitCode !== null) {
-          exitCode = p.exitCode
+          // Scanners that succeeded must not hide the exit code of the one that failed.
+          exitCode ||= p.exitCode
           continue
         }
         p.kill('SIGKILL')
       }
-      if (exitCode) throw `Command exited with exit code ${exitCode}: ${error}`
+      // Always fail the scan, or the missing findings would look like they were fixed.
+      throw exitCode ? `Command exited with exit code ${exitCode}: ${error}` : error
     })
 
   // Merge all output SARIF files into one and load it into a JS object.
