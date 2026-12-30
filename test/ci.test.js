@@ -37,6 +37,8 @@ const cases = [
   ['GitHub pull request from a fork', withGithubEvent(pullRequest(OTHER, 'someone/app'), { GITHUB_REF: 'refs/pull/1/merge', GITHUB_SHA: HEAD }), null],
   ['GitHub pull request from a deleted fork', withGithubEvent({ pull_request: { head: { ref: 'main', sha: HEAD, repo: null } } }, {}), null],
   ['GitHub pull_request_target', withGithubEvent(pullRequest(OTHER), { GITHUB_REF: 'refs/heads/main', GITHUB_SHA: HEAD }), 'main'],
+  ['GitHub pull_request_target from a fork, target checked out', withGithubEvent(pullRequest(OTHER, 'someone/app'), { GITHUB_REF: 'refs/heads/main', GITHUB_SHA: HEAD }), 'main'],
+  ['GitHub pull_request_target from a fork, head checked out', withGithubEvent(pullRequest(HEAD, 'someone/app'), { GITHUB_REF: 'refs/heads/main', GITHUB_SHA: OTHER }), null],
   ['GitHub without the event file', { GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/pull/1/merge', GITHUB_SHA: HEAD, GITHUB_HEAD_REF: 'main' }, null],
   ['GitHub, other commit checked out', withGithubEvent({}, { GITHUB_REF: 'refs/heads/main', GITHUB_SHA: OTHER }), null],
   ['GitLab branch', { ...gitlab, CI_COMMIT_BRANCH: 'feature/a' }, 'feature/a'],
